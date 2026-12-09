@@ -6,6 +6,7 @@
  */
 
 #include "IGpuBackend.h"
+#include "ShaderLibrary.h"
 
 #include <cstdint>
 #include <mutex>
@@ -38,6 +39,8 @@ class GlGpuBackend final : public rendering::IGpuBackend {
 
 	rendering::ShaderHandle compile(const rendering::ShaderSource& src) override;
 	void destroyShader(rendering::ShaderHandle& shader) override;
+	void invalidateShader(const std::string& name) override;
+	std::string lastShaderError(const std::string& name) const override;
 
 	bool runPass(rendering::TargetHandle dest, const rendering::PassDesc& pass) override;
 	bool runGeometryPass(rendering::TargetHandle dest,
@@ -75,6 +78,11 @@ class GlGpuBackend final : public rendering::IGpuBackend {
 		unsigned prog = 0;
 		std::string name;
 	};
+	struct ProgramEntry {
+		unsigned prog = 0;
+		bool dirty = false;
+		std::string lastError;
+	};
 	/**
 	 * @brief Four-slot pixel-upload ring; storage is allocated once per size/format.
 	 * @details Avoids per-frame `glTexImage2D` orphaning on long-running Pi installs.
@@ -105,13 +113,18 @@ class GlGpuBackend final : public rendering::IGpuBackend {
 	void drawQuad();
 	bool bindTarget(rendering::TargetHandle dest);
 	unsigned resolveProgram(const rendering::ShaderSource& src);
+	rendering::ShaderLibrary& shaders();
+	const std::string& defaultQuadVert();
 
 	mutable std::recursive_mutex m_mu;
 	uint64_t m_next = 1;
+	rendering::ShaderLibrary m_fallbackShaders;
+	std::string m_defaultVertEs;
+	std::string m_defaultVertGl;
 	std::unordered_map<uint64_t, TexRec> m_textures;
 	std::unordered_map<uint64_t, TargetRec> m_targets;
 	std::unordered_map<uint64_t, ShaderRec> m_shaders;
-	std::unordered_map<std::string, unsigned> m_programCache;
+	std::unordered_map<std::string, ProgramEntry> m_programCache;
 
 	StageRing m_stage;
 	StageRing m_stageUv;

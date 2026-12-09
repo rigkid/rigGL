@@ -11,168 +11,6 @@ namespace rig {
 namespace gl {
 namespace {
 
-const char* kVertEs = R"(
-#version 100
-attribute vec2 aPos;
-attribute vec2 aUv;
-varying vec2 vUv;
-void main() {
-	vUv = aUv;
-	gl_Position = vec4(aPos, 0.0, 1.0);
-}
-)";
-
-const char* kVertGl = R"(
-#version 330 core
-layout(location = 0) in vec2 aPos;
-layout(location = 1) in vec2 aUv;
-out vec2 vUv;
-void main() {
-	vUv = aUv;
-	gl_Position = vec4(aPos, 0.0, 1.0);
-}
-)";
-
-const char* kBlitFragEs = R"(
-#version 100
-precision mediump float;
-varying vec2 vUv;
-uniform sampler2D uTex;
-uniform int uFlipY;
-uniform int uSwizzleBgra;
-void main() {
-	vec2 uv = vUv;
-	if (uFlipY != 0) uv.y = 1.0 - uv.y;
-	vec4 c = texture2D(uTex, uv);
-	if (uSwizzleBgra != 0) c = c.bgra;
-	gl_FragColor = c;
-}
-)";
-
-const char* kBlitFragGl = R"(
-#version 330 core
-in vec2 vUv;
-uniform sampler2D uTex;
-uniform int uFlipY;
-uniform int uSwizzleBgra;
-out vec4 FragColor;
-void main() {
-	vec2 uv = vUv;
-	if (uFlipY != 0) uv.y = 1.0 - uv.y;
-	vec4 c = texture(uTex, uv);
-	if (uSwizzleBgra != 0) c = c.bgra;
-	FragColor = c;
-}
-)";
-
-const char* kYuy2FragEs = R"(
-#version 100
-precision mediump float;
-varying vec2 vUv;
-uniform sampler2D uTex;
-uniform float uWidth;
-void main() {
-	float x = vUv.x * uWidth;
-	float macropixel = (floor(x * 0.5) + 0.5) / (uWidth * 0.5);
-	vec4 yuyv = texture2D(uTex, vec2(macropixel, vUv.y));
-	float Y = (mod(floor(x), 2.0) < 0.5 ? yuyv.r : yuyv.b) * 255.0;
-	float U = yuyv.g * 255.0;
-	float V = yuyv.a * 255.0;
-	float c = Y - 16.0;
-	float d = U - 128.0;
-	float e = V - 128.0;
-	vec3 rgb = vec3(1.164 * c + 1.596 * e, 1.164 * c - 0.392 * d - 0.813 * e, 1.164 * c + 2.017 * d);
-	gl_FragColor = vec4(clamp(rgb, 0.0, 255.0) / 255.0, 1.0);
-}
-)";
-
-const char* kYuy2FragGl = R"(
-#version 330 core
-in vec2 vUv;
-uniform sampler2D uTex;
-uniform float uWidth;
-out vec4 FragColor;
-void main() {
-	float x = vUv.x * uWidth;
-	float macropixel = (floor(x * 0.5) + 0.5) / (uWidth * 0.5);
-	vec4 yuyv = texture(uTex, vec2(macropixel, vUv.y));
-	float Y = (mod(floor(x), 2.0) < 0.5 ? yuyv.r : yuyv.b) * 255.0;
-	float U = yuyv.g * 255.0;
-	float V = yuyv.a * 255.0;
-	float c = Y - 16.0;
-	float d = U - 128.0;
-	float e = V - 128.0;
-	vec3 rgb = vec3(1.164 * c + 1.596 * e, 1.164 * c - 0.392 * d - 0.813 * e, 1.164 * c + 2.017 * d);
-	FragColor = vec4(clamp(rgb, 0.0, 255.0) / 255.0, 1.0);
-}
-)";
-
-const char* kNv12FragEs = R"(
-#version 100
-precision mediump float;
-varying vec2 vUv;
-uniform sampler2D uY;
-uniform sampler2D uUv;
-void main() {
-	float Y = texture2D(uY, vUv).r * 255.0;
-	vec4 uvSample = texture2D(uUv, vUv);
-	float d = uvSample.r * 255.0 - 128.0;
-	float e = uvSample.a * 255.0 - 128.0;
-	float c = Y - 16.0;
-	vec3 rgb = vec3(1.164 * c + 1.596 * e, 1.164 * c - 0.392 * d - 0.813 * e, 1.164 * c + 2.017 * d);
-	gl_FragColor = vec4(clamp(rgb, 0.0, 255.0) / 255.0, 1.0);
-}
-)";
-
-const char* kNv12FragGl = R"(
-#version 330 core
-in vec2 vUv;
-uniform sampler2D uY;
-uniform sampler2D uUv;
-out vec4 FragColor;
-void main() {
-	float Y = texture(uY, vUv).r * 255.0;
-	vec2 uv = texture(uUv, vUv).rg * 255.0;
-	float c = Y - 16.0;
-	float d = uv.x - 128.0;
-	float e = uv.y - 128.0;
-	vec3 rgb = vec3(1.164 * c + 1.596 * e, 1.164 * c - 0.392 * d - 0.813 * e, 1.164 * c + 2.017 * d);
-	FragColor = vec4(clamp(rgb, 0.0, 255.0) / 255.0, 1.0);
-}
-)";
-
-const char* kDepth16FragEs = R"(
-#version 100
-precision mediump float;
-varying vec2 vUv;
-uniform sampler2D uTex;
-uniform float uNear;
-uniform float uFar;
-void main() {
-	vec4 s = texture2D(uTex, vUv);
-	float mm = s.r * 255.0 + s.a * 255.0 * 256.0;
-	if (mm < 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
-	float t = clamp((mm - uNear) / max(uFar - uNear, 1.0), 0.0, 1.0);
-	gl_FragColor = vec4(t, t, t, 1.0);
-}
-)";
-
-const char* kDepth16FragGl = R"(
-#version 330 core
-in vec2 vUv;
-uniform sampler2D uTex;
-uniform float uNear;
-uniform float uFar;
-out vec4 FragColor;
-void main() {
-	vec2 rg = texture(uTex, vUv).rg * 255.0;
-	float mm = rg.r + rg.g * 256.0;
-	if (mm < 0.5) { FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
-	float t = clamp((mm - uNear) / max(uFar - uNear, 1.0), 0.0, 1.0);
-	FragColor = vec4(t, t, t, 1.0);
-}
-)";
-
 bool isGles() {
 #if defined(RIGKIT_GLES)
 	return true;
@@ -186,16 +24,19 @@ bool needsShaderUnpack(rendering::PixelFormat fmt) {
 		   fmt == rendering::PixelFormat::Depth16;
 }
 
-bool compileShader(unsigned type, const char* src, unsigned& out) {
+bool compileShader(unsigned type, const char* src, unsigned& out, std::string* errOut = nullptr) {
 	out = glCreateShader(type);
 	glShaderSource(out, 1, &src, nullptr);
 	glCompileShader(out);
 	GLint ok = 0;
 	glGetShaderiv(out, GL_COMPILE_STATUS, &ok);
 	if (!ok) {
-		char log[512];
-		glGetShaderInfoLog(out, 512, nullptr, log);
+		char log[1024];
+		glGetShaderInfoLog(out, sizeof(log), nullptr, log);
 		spdlog::error("[rigGL] shader compile: {}", log);
+		if (errOut) {
+			*errOut = log;
+		}
 		glDeleteShader(out);
 		out = 0;
 		return false;
@@ -203,10 +44,11 @@ bool compileShader(unsigned type, const char* src, unsigned& out) {
 	return true;
 }
 
-unsigned linkProgram(const char* vert, const char* frag, bool /*gles*/) {
+unsigned linkProgram(const char* vert, const char* frag, bool /*gles*/,
+					 std::string* errOut = nullptr) {
 	unsigned vs = 0, fs = 0;
-	if (!compileShader(GL_VERTEX_SHADER, vert, vs) ||
-		!compileShader(GL_FRAGMENT_SHADER, frag, fs)) {
+	if (!compileShader(GL_VERTEX_SHADER, vert, vs, errOut) ||
+		!compileShader(GL_FRAGMENT_SHADER, frag, fs, errOut)) {
 		if (vs) {
 			glDeleteShader(vs);
 		}
@@ -227,9 +69,12 @@ unsigned linkProgram(const char* vert, const char* frag, bool /*gles*/) {
 	GLint ok = 0;
 	glGetProgramiv(prog, GL_LINK_STATUS, &ok);
 	if (!ok) {
-		char log[512];
-		glGetProgramInfoLog(prog, 512, nullptr, log);
+		char log[1024];
+		glGetProgramInfoLog(prog, sizeof(log), nullptr, log);
 		spdlog::error("[rigGL] link: {}", log);
+		if (errOut) {
+			*errOut = log;
+		}
 		glDeleteProgram(prog);
 		return 0;
 	}
@@ -237,10 +82,11 @@ unsigned linkProgram(const char* vert, const char* frag, bool /*gles*/) {
 }
 
 unsigned linkProgramAttribs(const char* vert, const char* frag,
-							const rendering::VertexAttrib* attribs, int attribCount) {
+							const rendering::VertexAttrib* attribs, int attribCount,
+							std::string* errOut = nullptr) {
 	unsigned vs = 0, fs = 0;
-	if (!compileShader(GL_VERTEX_SHADER, vert, vs) ||
-		!compileShader(GL_FRAGMENT_SHADER, frag, fs)) {
+	if (!compileShader(GL_VERTEX_SHADER, vert, vs, errOut) ||
+		!compileShader(GL_FRAGMENT_SHADER, frag, fs, errOut)) {
 		if (vs) {
 			glDeleteShader(vs);
 		}
@@ -263,9 +109,12 @@ unsigned linkProgramAttribs(const char* vert, const char* frag,
 	GLint ok = 0;
 	glGetProgramiv(prog, GL_LINK_STATUS, &ok);
 	if (!ok) {
-		char log[512];
-		glGetProgramInfoLog(prog, 512, nullptr, log);
+		char log[1024];
+		glGetProgramInfoLog(prog, sizeof(log), nullptr, log);
 		spdlog::error("[rigGL] geometry link: {}", log);
+		if (errOut) {
+			*errOut = log;
+		}
 		glDeleteProgram(prog);
 		return 0;
 	}
@@ -429,14 +278,9 @@ void GlGpuBackend::shutdown() {
 	releaseStage(m_stage, glAlive);
 	releaseStage(m_stageUv, glAlive);
 	if (glAlive) {
-		for (auto& kv : m_shaders) {
+		for (auto& kv : m_programCache) {
 			if (kv.second.prog) {
 				glDeleteProgram(kv.second.prog);
-			}
-		}
-		for (auto& kv : m_programCache) {
-			if (kv.second) {
-				glDeleteProgram(kv.second);
 			}
 		}
 		for (auto& kv : m_targets) {
@@ -511,12 +355,40 @@ bool GlGpuBackend::ensureQuad() {
 	return true;
 }
 
+rendering::ShaderLibrary& GlGpuBackend::shaders() {
+	if (auto* lib = rendering::shaderLibrary()) {
+		return *lib;
+	}
+	return m_fallbackShaders;
+}
+
+const std::string& GlGpuBackend::defaultQuadVert() {
+	if (m_defaultVertEs.empty() || m_defaultVertGl.empty()) {
+		const std::string body = shaders().loadRawFile("rigGL/fullscreen.vert.glsl", true);
+		if (!body.empty()) {
+			rendering::ShaderLoadOptions opts;
+			opts.prelude = rendering::ShaderPrelude::Raw;
+			const rendering::ShaderSource s = rendering::ShaderLibrary::fromCode(
+				"rigGL/fullscreen", "", rendering::ShaderDialect::Portable, opts, body);
+			m_defaultVertEs = s.vertEs100;
+			m_defaultVertGl = s.vertGl330;
+		}
+	}
+	return isGles() ? m_defaultVertEs : m_defaultVertGl;
+}
+
 bool GlGpuBackend::ensureBlitProg() {
 	if (m_blitProg) {
 		return true;
 	}
-	m_blitProg =
-		linkProgram(isGles() ? kVertEs : kVertGl, isGles() ? kBlitFragEs : kBlitFragGl, isGles());
+	const rendering::ShaderSource blit = shaders().loadPass("rigGL/blit");
+	const std::string& vert = defaultQuadVert();
+	const std::string& frag = isGles() ? blit.fragEs100 : blit.fragGl330;
+	if (vert.empty() || frag.empty()) {
+		spdlog::error("[rigGL] missing rigGL/fullscreen.vert.glsl or rigGL/blit.frag.glsl");
+		return false;
+	}
+	m_blitProg = linkProgram(vert.c_str(), frag.c_str(), isGles());
 	return m_blitProg != 0;
 }
 
@@ -559,9 +431,7 @@ bool GlGpuBackend::unpackIntoTexture(TexRec& dst, const void* data, int w, int h
 		if (w < 2 || (w & 1)) {
 			return false;
 		}
-		src.name = "rigGL.unpack.yuy2";
-		src.fragEs100 = kYuy2FragEs;
-		src.fragGl330 = kYuy2FragGl;
+		src = shaders().loadPass("rigGL/unpack_yuy2");
 		tex0 =
 			uploadStage(m_stage, w / 2, h, GL_RGBA, GL_RGBA, GL_UNSIGNED_BYTE, data, 1, GL_NEAREST);
 		if (!tex0) {
@@ -571,9 +441,7 @@ bool GlGpuBackend::unpackIntoTexture(TexRec& dst, const void* data, int w, int h
 		if (w < 2 || (w & 1) || h < 2 || (h & 1)) {
 			return false;
 		}
-		src.name = "rigGL.unpack.nv12";
-		src.fragEs100 = kNv12FragEs;
-		src.fragGl330 = kNv12FragGl;
+		src = shaders().loadPass("rigGL/unpack_nv12");
 		const auto* bytes = static_cast<const uint8_t*>(data);
 #if defined(RIGKIT_GLES)
 		tex0 = uploadStage(m_stage, w, h, GL_LUMINANCE, GL_LUMINANCE, GL_UNSIGNED_BYTE, bytes, 1,
@@ -590,9 +458,7 @@ bool GlGpuBackend::unpackIntoTexture(TexRec& dst, const void* data, int w, int h
 			return false;
 		}
 	} else if (fmt == rendering::PixelFormat::Depth16) {
-		src.name = "rigGL.unpack.depth16";
-		src.fragEs100 = kDepth16FragEs;
-		src.fragGl330 = kDepth16FragGl;
+		src = shaders().loadPass("rigGL/unpack_depth16");
 #if defined(RIGKIT_GLES)
 		tex0 = uploadStage(m_stage, w, h, GL_LUMINANCE_ALPHA, GL_LUMINANCE_ALPHA, GL_UNSIGNED_BYTE,
 						   data, 2, GL_NEAREST);
@@ -860,26 +726,39 @@ rendering::TextureHandle GlGpuBackend::targetColor(rendering::TargetHandle targe
 unsigned GlGpuBackend::resolveProgram(const rendering::ShaderSource& src) {
 	const std::string key = src.name.empty() ? src.fragEs100 + "|" + src.fragGl330 : src.name;
 	auto it = m_programCache.find(key);
-	if (it != m_programCache.end()) {
-		return it->second;
+	if (it != m_programCache.end() && !it->second.dirty) {
+		return it->second.prog;
 	}
-	const char* vert = isGles() ? (src.vertEs100.empty() ? kVertEs : src.vertEs100.c_str())
-								: (src.vertGl330.empty() ? kVertGl : src.vertGl330.c_str());
+	ProgramEntry& entry = m_programCache[key];
+	const std::string& defVert = defaultQuadVert();
+	const char* vert = isGles() ? (src.vertEs100.empty() ? defVert.c_str() : src.vertEs100.c_str())
+								: (src.vertGl330.empty() ? defVert.c_str() : src.vertGl330.c_str());
 	const char* frag = isGles() ? src.fragEs100.c_str() : src.fragGl330.c_str();
-	if (!frag || !*frag) {
-		return 0;
+	if (!vert || !*vert || !frag || !*frag) {
+		entry.lastError = "empty vertex or fragment shader source";
+		entry.dirty = false;
+		return entry.prog;
 	}
+	std::string err;
 	unsigned prog = 0;
 	if (!src.attribs.empty()) {
 		prog = linkProgramAttribs(vert, frag, src.attribs.data(),
-								  static_cast<int>(src.attribs.size()));
+								  static_cast<int>(src.attribs.size()), &err);
 	} else {
-		prog = linkProgram(vert, frag, isGles());
+		prog = linkProgram(vert, frag, isGles(), &err);
 	}
+	entry.dirty = false;
 	if (prog) {
-		m_programCache[key] = prog;
+		if (entry.prog && entry.prog != prog && ready()) {
+			glDeleteProgram(entry.prog);
+		}
+		entry.prog = prog;
+		entry.lastError.clear();
+		return prog;
 	}
-	return prog;
+	entry.lastError = err.empty() ? "shader compile/link failed" : err;
+	// Keep last-good program alive on reload failure so live output never flashes black.
+	return entry.prog;
 }
 
 rendering::ShaderHandle GlGpuBackend::compile(const rendering::ShaderSource& src) {
@@ -901,6 +780,39 @@ void GlGpuBackend::destroyShader(rendering::ShaderHandle& shader) {
 	std::lock_guard<std::recursive_mutex> lock(m_mu);
 	m_shaders.erase(shader.id);
 	shader = {};
+}
+
+void GlGpuBackend::invalidateShader(const std::string& name) {
+	std::lock_guard<std::recursive_mutex> lock(m_mu);
+	if (name.empty() || name == "rigGL/fullscreen") {
+		m_defaultVertEs.clear();
+		m_defaultVertGl.clear();
+	}
+	if (name.empty() || name == "rigGL/blit") {
+		if (m_blitProg && ready()) {
+			glDeleteProgram(m_blitProg);
+		}
+		m_blitProg = 0;
+	}
+	if (name.empty()) {
+		for (auto& kv : m_programCache) {
+			kv.second.dirty = true;
+		}
+		return;
+	}
+	auto it = m_programCache.find(name);
+	if (it != m_programCache.end()) {
+		it->second.dirty = true;
+	}
+}
+
+std::string GlGpuBackend::lastShaderError(const std::string& name) const {
+	std::lock_guard<std::recursive_mutex> lock(m_mu);
+	auto it = m_programCache.find(name);
+	if (it == m_programCache.end()) {
+		return {};
+	}
+	return it->second.lastError;
 }
 
 void GlGpuBackend::applyParams(unsigned prog, const rendering::ParamBuf& params) {
