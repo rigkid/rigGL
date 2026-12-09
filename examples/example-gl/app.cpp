@@ -46,10 +46,10 @@ void GlApp::draw() {
 		return;
 	}
 	if (!m_tex) {
-		m_tex = gpu->createTexture(kW, kH, rr::PixelFormat::Rgba8, rr::TexFilter::Nearest);
+		m_tex = gpu->createTexture(kW, kH, rr::PixelFormat::Rgba8, rr::TexFilter::Linear);
 	}
 	if (gpu->uploadTexture(m_tex, m_pixels.data(), kW, kH, rr::PixelFormat::Rgba8,
-						   rr::TexFilter::Nearest)) {
+						   rr::TexFilter::Linear)) {
 		gpu->blitToScreen(m_tex, rr::TextureYOrigin::TopLeft);
 	}
 }

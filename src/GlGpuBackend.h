@@ -118,6 +118,7 @@ class GlGpuBackend final : public rendering::IGpuBackend {
 
 	unsigned m_vao = 0;
 	unsigned m_vbo = 0;
+	unsigned m_geoVao = 0; ///< Core-profile VAO for `runGeometryPass` (separate from blit quad)
 	unsigned m_blitProg = 0;
 	unsigned m_auxFbo = 0;
 	bool m_quadReady = false;

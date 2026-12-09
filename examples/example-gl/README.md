@@ -6,7 +6,7 @@ What it shows:
 
 1. Register **rigRendering** and the **rigGL** leaf in `setup()`; rigGL registers its `GlGpuBackend` during pack setup.
 2. Fetch the backend with `rig::rendering::gpuBackend(engine)` - the app never calls `gl*` directly.
-3. Keep the upload small and allocation-free per frame so it stays smooth on Pi (GLES2).
+3. Keep the upload allocation-free per frame so it stays smooth on Pi (GLES2).
 
 Desktop builds run GL 3.3; ARM, `RIGKIT_GLES`, and ANGLE builds run GLES2.
 

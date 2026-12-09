@@ -203,7 +203,7 @@ bool compileShader(unsigned type, const char* src, unsigned& out) {
 	return true;
 }
 
-unsigned linkProgram(const char* vert, const char* frag, bool gles) {
+unsigned linkProgram(const char* vert, const char* frag, bool /*gles*/) {
 	unsigned vs = 0, fs = 0;
 	if (!compileShader(GL_VERTEX_SHADER, vert, vs) ||
 		!compileShader(GL_FRAGMENT_SHADER, frag, fs)) {
@@ -218,10 +218,9 @@ unsigned linkProgram(const char* vert, const char* frag, bool gles) {
 	unsigned prog = glCreateProgram();
 	glAttachShader(prog, vs);
 	glAttachShader(prog, fs);
-	if (gles) {
-		glBindAttribLocation(prog, 0, "aPos");
-		glBindAttribLocation(prog, 1, "aUv");
-	}
+	// Bind before link on both GLES and desktop core - locations are not ordinal by default.
+	glBindAttribLocation(prog, 0, "aPos");
+	glBindAttribLocation(prog, 1, "aUv");
 	glLinkProgram(prog);
 	glDeleteShader(vs);
 	glDeleteShader(fs);
@@ -459,6 +458,9 @@ void GlGpuBackend::shutdown() {
 		if (m_vao) {
 			glDeleteVertexArrays(1, &m_vao);
 		}
+		if (m_geoVao) {
+			glDeleteVertexArrays(1, &m_geoVao);
+		}
 		if (m_auxFbo) {
 			glDeleteFramebuffers(1, &m_auxFbo);
 		}
@@ -470,6 +472,7 @@ void GlGpuBackend::shutdown() {
 	m_blitProg = 0;
 	m_vbo = 0;
 	m_vao = 0;
+	m_geoVao = 0;
 	m_auxFbo = 0;
 	m_quadReady = false;
 }
@@ -1053,8 +1056,13 @@ bool GlGpuBackend::runGeometryPass(rendering::TargetHandle dest,
 		for (const auto& a : pass.shader.attribs) {
 			stride += a.floats;
 		}
+		// Desktop GL 3.3 core rejects draws with no VAO bound; keep this off the blit quad VAO.
+		if (!m_geoVao) {
+			glGenVertexArrays(1, &m_geoVao);
+		}
 		GLuint vbo = 0;
 		glGenBuffers(1, &vbo);
+		glBindVertexArray(m_geoVao);
 		glBindBuffer(GL_ARRAY_BUFFER, vbo);
 		glBufferData(GL_ARRAY_BUFFER,
 					 static_cast<GLsizeiptr>(pass.vertexCount) * stride * sizeof(float), pass.verts,
@@ -1074,6 +1082,8 @@ bool GlGpuBackend::runGeometryPass(rendering::TargetHandle dest,
 		for (size_t i = 0; i < pass.shader.attribs.size(); ++i) {
 			glDisableVertexAttribArray(static_cast<GLuint>(i));
 		}
+		glBindBuffer(GL_ARRAY_BUFFER, 0);
+		glBindVertexArray(0);
 		glDeleteBuffers(1, &vbo);
 	}
 	glDisable(GL_BLEND);
@@ -1112,10 +1122,22 @@ bool GlGpuBackend::blitToScreen(rendering::TextureHandle tex, rendering::Texture
 		swizzleBgra = it->second.swizzleBgra;
 	}
 	ensureQuad();
-	GLint vp[4] = {};
-	glGetIntegerv(GL_VIEWPORT, vp);
+	// Do not reuse the leftover FBO viewport from runPass/runGeometryPass - on HiDPI
+	// Windows that is design size (e.g. 800x600) while the default FB is larger
+	// (e.g. 1000x750), which letterboxes the present into the bottom-left corner.
+	int fbw = 0;
+	int fbh = 0;
+	if (GLFWwindow* win = glfwGetCurrentContext()) {
+		glfwGetFramebufferSize(win, &fbw, &fbh);
+	}
+	if (fbw <= 0 || fbh <= 0) {
+		GLint vp[4] = {};
+		glGetIntegerv(GL_VIEWPORT, vp);
+		fbw = vp[2] > 0 ? vp[2] : 1;
+		fbh = vp[3] > 0 ? vp[3] : 1;
+	}
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
-	glViewport(vp[0], vp[1], vp[2], vp[3]);
+	glViewport(0, 0, fbw, fbh);
 	glUseProgram(m_blitProg);
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_2D, texId);

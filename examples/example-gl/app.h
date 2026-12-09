@@ -19,8 +19,8 @@ class GlApp : public rigkit::IApp {
 	void exit() override;
 
   private:
-	static constexpr int kW = 160;
-	static constexpr int kH = 120;
+	static constexpr int kW = 320;
+	static constexpr int kH = 240;
 	std::vector<uint8_t> m_pixels;
 	rig::rendering::TextureHandle m_tex{};
 	float m_time = 0.f;
