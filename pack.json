@@ -1,0 +1,19 @@
+{
+  "name": "rigGL",
+  "url": "https://github.com/rigkid/rigGL.git",
+  "ref": "main",
+  "version": "0.1.0",
+  "author": "Rigkid",
+  "license": "MIT Rigkid Contributors",
+  "description": "OpenGL / GLES2 leaf on rigRendering. Registers GlGpuBackend (FBO, StageRing, format unpack, blitToScreen).",
+  "dependencies": [
+    {
+      "name": "rigRendering",
+      "url": "https://github.com/rigkid/rigRendering.git",
+      "ref": "main"
+    }
+  ],
+  "include_paths": [
+    "src"
+  ]
+}

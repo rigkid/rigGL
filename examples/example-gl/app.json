@@ -1,0 +1,12 @@
+{
+  "name": "example-gl",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "rigGL example - CPU pixels uploaded and presented through the GL / GLES2 leaf",
+  "window": { "width": 800, "height": 600, "title": "rigGL - example-gl" },
+  "dependencies": [
+    { "name": "rigComponent", "url": "https://github.com/rigkid/rigComponent.git", "ref": "main" },
+    { "name": "rigRendering", "url": "https://github.com/rigkid/rigRendering.git", "ref": "main" },
+    { "name": "rigGL", "url": "https://github.com/rigkid/rigGL.git", "ref": "main" }
+  ]
+}
