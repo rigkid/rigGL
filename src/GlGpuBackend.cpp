@@ -171,6 +171,26 @@ bool mapFormat(rendering::PixelFormat fmt, GLint& internal, GLenum& format, GLen
 		format = GL_LUMINANCE;
 #endif
 		return true;
+	case rendering::PixelFormat::Rgba16f:
+		type = GL_FLOAT;
+		align = 4;
+		format = GL_RGBA;
+#if defined(RIGKIT_GLES)
+		internal = GL_RGBA;
+#else
+		internal = GL_RGBA16F;
+#endif
+		return true;
+	case rendering::PixelFormat::Rgba32f:
+		type = GL_FLOAT;
+		align = 4;
+		format = GL_RGBA;
+#if defined(RIGKIT_GLES)
+		internal = GL_RGBA;
+#else
+		internal = GL_RGBA32F;
+#endif
+		return true;
 	default:
 		return false;
 	}
@@ -319,10 +339,52 @@ void GlGpuBackend::shutdown() {
 	m_geoVao = 0;
 	m_auxFbo = 0;
 	m_quadReady = false;
+	m_floatTargetsProbe = -1;
 }
 
 bool GlGpuBackend::ready() const {
 	return glfwGetCurrentContext() != nullptr;
+}
+
+bool GlGpuBackend::supportsFloatTargets() const {
+	if (!ready()) {
+		return false;
+	}
+	if (m_floatTargetsProbe >= 0) {
+		return m_floatTargetsProbe == 1;
+	}
+	GLint vtf = 0;
+	glGetIntegerv(GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS, &vtf);
+	if (vtf < 2) {
+		m_floatTargetsProbe = 0;
+		return false;
+	}
+	GLint prevFbo = 0;
+	glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFbo);
+	GLuint tex = 0;
+	GLuint fbo = 0;
+	glGenTextures(1, &tex);
+	glBindTexture(GL_TEXTURE_2D, tex);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+#if defined(RIGKIT_GLES)
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_FLOAT, nullptr);
+#else
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, 1, 1, 0, GL_RGBA, GL_FLOAT, nullptr);
+#endif
+	const GLenum texErr = glGetError();
+	glGenFramebuffers(1, &fbo);
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+	const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+	glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(prevFbo));
+	glDeleteFramebuffers(1, &fbo);
+	glDeleteTextures(1, &tex);
+	glBindTexture(GL_TEXTURE_2D, 0);
+	m_floatTargetsProbe = (texErr == GL_NO_ERROR && status == GL_FRAMEBUFFER_COMPLETE) ? 1 : 0;
+	return m_floatTargetsProbe == 1;
 }
 
 uint64_t GlGpuBackend::nextId() {
@@ -634,20 +696,23 @@ void GlGpuBackend::destroyTexture(rendering::TextureHandle& tex) {
 	tex = {};
 }
 
-rendering::TargetHandle GlGpuBackend::createTarget(int w, int h) {
+rendering::TargetHandle GlGpuBackend::createTarget(int w, int h, rendering::PixelFormat fmt,
+												   rendering::TexFilter filter) {
 	if (!ready() || w <= 0 || h <= 0) {
 		return {};
 	}
-	auto color = createTexture(w, h, rendering::PixelFormat::Rgba8, rendering::TexFilter::Linear);
+	auto color = createTexture(w, h, fmt, filter);
 	if (!color) {
 		return {};
 	}
+	GLint prevFbo = 0;
+	glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFbo);
 	GLuint fbo = 0;
 	glGenFramebuffers(1, &fbo);
 	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
 	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, glTex(color), 0);
 	const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(prevFbo));
 	if (status != GL_FRAMEBUFFER_COMPLETE) {
 		destroyTexture(color);
 		glDeleteFramebuffers(1, &fbo);
@@ -656,7 +721,7 @@ rendering::TargetHandle GlGpuBackend::createTarget(int w, int h) {
 	std::lock_guard<std::recursive_mutex> lock(m_mu);
 	rendering::TargetHandle handle;
 	handle.id = nextId();
-	m_targets[handle.id] = TargetRec{fbo, color, w, h};
+	m_targets[handle.id] = TargetRec{fbo, color, w, h, fmt, filter};
 	return handle;
 }
 
@@ -677,14 +742,16 @@ bool GlGpuBackend::resizeTarget(rendering::TargetHandle target, int w, int h) {
 		rec = it->second;
 	}
 	destroyTexture(rec.color);
-	rec.color = createTexture(w, h, rendering::PixelFormat::Rgba8, rendering::TexFilter::Linear);
+	rec.color = createTexture(w, h, rec.fmt, rec.filter);
 	if (!rec.color) {
 		return false;
 	}
+	GLint prevFbo = 0;
+	glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFbo);
 	glBindFramebuffer(GL_FRAMEBUFFER, rec.fbo);
 	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, glTex(rec.color),
 						   0);
-	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(prevFbo));
 	rec.w = w;
 	rec.h = h;
 	std::lock_guard<std::recursive_mutex> lock(m_mu);
@@ -928,9 +995,17 @@ bool GlGpuBackend::runPass(rendering::TargetHandle dest, const rendering::PassDe
 		}
 	}
 	applyParams(prog, pass.params);
+	const GLboolean scissorWas = glIsEnabled(GL_SCISSOR_TEST);
+	if (scissorWas) {
+		glDisable(GL_SCISSOR_TEST);
+	}
+	glDisable(GL_CULL_FACE);
 	glDisable(GL_BLEND);
 	glDisable(GL_DEPTH_TEST);
 	drawQuad();
+	if (scissorWas) {
+		glEnable(GL_SCISSOR_TEST);
+	}
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 	glUseProgram(0);
 	return true;

@@ -23,6 +23,7 @@ class GlGpuBackend final : public rendering::IGpuBackend {
 	~GlGpuBackend() override;
 
 	bool ready() const override;
+	bool supportsFloatTargets() const override;
 
 	rendering::TextureHandle createTexture(int w, int h, rendering::PixelFormat fmt,
 										   rendering::TexFilter filter) override;
@@ -32,7 +33,9 @@ class GlGpuBackend final : public rendering::IGpuBackend {
 						   int y, int rw, int rh, rendering::PixelFormat fmt) override;
 	void destroyTexture(rendering::TextureHandle& tex) override;
 
-	rendering::TargetHandle createTarget(int w, int h) override;
+	rendering::TargetHandle createTarget(
+		int w, int h, rendering::PixelFormat fmt = rendering::PixelFormat::Rgba8,
+		rendering::TexFilter filter = rendering::TexFilter::Linear) override;
 	bool resizeTarget(rendering::TargetHandle target, int w, int h) override;
 	void destroyTarget(rendering::TargetHandle& target) override;
 	rendering::TextureHandle targetColor(rendering::TargetHandle target) const override;
@@ -73,6 +76,8 @@ class GlGpuBackend final : public rendering::IGpuBackend {
 		rendering::TextureHandle color{};
 		int w = 0;
 		int h = 0;
+		rendering::PixelFormat fmt = rendering::PixelFormat::Rgba8;
+		rendering::TexFilter filter = rendering::TexFilter::Linear;
 	};
 	struct ShaderRec {
 		unsigned prog = 0;
@@ -135,6 +140,7 @@ class GlGpuBackend final : public rendering::IGpuBackend {
 	unsigned m_blitProg = 0;
 	unsigned m_auxFbo = 0;
 	bool m_quadReady = false;
+	mutable int m_floatTargetsProbe = -1;
 };
 
 } // namespace gl
